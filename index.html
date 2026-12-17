@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#151518">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BG Attendance">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="ทางเข้าสู่ระบบลงเวลาพนักงาน BG Garage แม่สาย">
+  <title>BG Garage Attendance</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <style>
+    :root{color-scheme:dark;--red:#de262a;--paper:#151518;--text:#f8f8fa;--muted:#b5b6bf;--line:#34343a}
+    *{box-sizing:border-box}
+    html,body{min-height:100%;margin:0}
+    body{font:16px/1.55 system-ui,"Noto Sans Thai",sans-serif;background:var(--paper);color:var(--text);border-top:5px solid var(--red)}
+    main{max-width:470px;margin:0 auto;padding:clamp(24px,7vh,72px) 24px calc(24px + env(safe-area-inset-bottom));min-height:calc(100svh - 5px);display:flex;flex-direction:column;justify-content:center}
+    .brand{display:block;width:clamp(140px,45vw,184px);height:auto;margin:0 auto 22px}
+    h1{font-size:clamp(24px,6vw,32px);line-height:1.25;letter-spacing:-.5px;margin:0;text-align:center;font-weight:820}
+    .description{margin:9px 0 30px;color:var(--muted);text-align:center;font-size:15px}
+    .open{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--red);color:#fff;text-decoration:none;min-height:62px;border-radius:12px;font-size:18px;font-weight:750;padding:16px 19px;box-shadow:0 5px 18px #0003}
+    .open:active{transform:scale(.985)}
+    .open svg{width:22px;height:22px;flex:none}
+    .status{display:none;color:#ffb1b1;background:#422026;border:1px solid #67343b;border-radius:10px;margin-top:12px;padding:12px;font-size:13px}
+    .status.visible{display:block}
+    .install{display:none;min-height:48px;border:1px solid #e75959;border-radius:10px;background:transparent;color:#fff;padding:11px;font:inherit;font-weight:700;margin-top:12px;cursor:pointer}
+    .install.visible{display:block;width:100%}
+    details{border-top:1px solid var(--line);margin-top:28px;padding-top:16px;font-size:14px;color:var(--muted)}
+    summary{color:var(--text);font-weight:650;cursor:pointer;padding:6px 0}
+    ol{margin:8px 0;padding-inline-start:21px}
+    li{margin-bottom:5px}
+    .hint{margin-top:13px;font-size:12px;color:var(--muted)}
+    :focus-visible{outline:3px solid #f99898;outline-offset:4px}
+    @media(max-height:650px){main{justify-content:flex-start;padding-top:27px}.brand{width:135px;margin-bottom:14px}.description{margin-bottom:18px}}
+    @media(prefers-reduced-motion:reduce){*{transition:none!important;transform:none!important}}
+  </style>
+</head>
+<body>
+  <main>
+    <img class="brand" src="./logo.png" alt="โลโก้ BG Garage แม่สาย" width="512" height="512">
+    <h1>BG Garage Attendance</h1>
+    <p class="description">ระบบลงเวลาเข้า–ออกงาน</p>
+    <!-- Open the actual Apps Script Web App directly, not an iframe.
+         The scanner continues to open from that Web App as before. -->
+    <a class="open" href="https://script.google.com/macros/s/AKfycbxruQv7ZQR0Hr7hgShCoqfkVtETbC_5vpTdl4s7tW-1pHy1A162S-oPnv2AGXjQJhHb/exec" target="_blank" rel="noopener noreferrer">
+      <span>เข้าสู่ระบบลงเวลา</span>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+    </a>
+    <button id="install" class="install" type="button">เพิ่ม BG Attendance ไปยังหน้าจอหลัก</button>
+    <div id="onlineStatus" class="status" role="status" aria-live="polite">ขณะนี้ไม่ได้เชื่อมต่ออินเทอร์เน็ต กรุณาเชื่อมต่อก่อนเข้าสู่ระบบลงเวลา</div>
+    <details id="instructions">
+      <summary>วิธีเพิ่มไอคอนบนหน้าจอหลัก</summary>
+      <p><strong>Android • Chrome</strong></p>
+      <ol><li>กดเมนู ⋮</li><li>เลือกติดตั้ง หรือสร้างทางลัด / เพิ่มลงในหน้าจอหลัก</li><li>กดเพิ่ม</li></ol>
+      <p><strong>iPhone • Safari</strong></p>
+      <ol><li>กดปุ่มแชร์</li><li>เลือกเพิ่มไปยังหน้าจอโฮม</li><li>หากต้องการทางลัดที่เปิดใน Safari ให้ปิด Open as Web App (ถ้ามี)</li><li>กดเพิ่ม</li></ol>
+    </details>
+  </main>
+<script>
+'use strict';
+const installButton=document.getElementById('install');
+const status=document.getElementById('onlineStatus');
+let deferredPrompt=null;
+const checkConnection=()=>status.classList.toggle('visible',!navigator.onLine);
+checkConnection();
+window.addEventListener('online',checkConnection);
+window.addEventListener('offline',checkConnection);
+window.addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault();deferredPrompt=event;
+ installButton.classList.add('visible');
+});
+installButton.addEventListener('click',async()=>{
+ if(!deferredPrompt)return;
+ const prompt=deferredPrompt;deferredPrompt=null;
+ installButton.classList.remove('visible');
+ try{await prompt.prompt();await prompt.userChoice;}
+ catch(e){document.getElementById('instructions').open=true;}
+});
+window.addEventListener('appinstalled',()=>{deferredPrompt=null;installButton.classList.remove('visible');});
+if('serviceWorker' in navigator&&window.isSecureContext){
+ window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
