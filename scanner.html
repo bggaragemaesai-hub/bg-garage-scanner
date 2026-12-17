@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>BG Garage | ยืนยันตัวตน</title>
+<style>
+:root{color-scheme:light;--r:#b91c1c;--ink:#17181c;--muted:#636773;--line:#e4e5e9}*{box-sizing:border-box}body{margin:0;background:#f5f5f7;color:var(--ink);font:15px/1.55 system-ui,"Noto Sans Thai",sans-serif}header{background:#131419;color:white;border-bottom:4px solid var(--r);padding:15px 20px;display:flex;align-items:center;gap:12px}header b{display:grid;place-items:center;background:var(--r);border-radius:9px;width:42px;height:42px;font-size:20px;transform:skew(-5deg)}header strong{font-size:18px}header small{display:block;color:#c9c9d0}.wrap{max-width:530px;padding:20px 15px 40px;margin:auto}.card{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 3px 12px #13151b09}h1{font-size:23px;margin:0 0 8px}p{margin:0 0 12px}.muted{color:var(--muted);font-size:13px}.stage{position:relative;background:#17181e;border-radius:12px;overflow:hidden;aspect-ratio:4/3;display:grid;place-items:center;margin:14px 0}.stage video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}.overlay{pointer-events:none;position:absolute;border:2px solid #ffffffaa;outline:120px solid #0003;inset:10% 25%;border-radius:48%;transition:border-color .15s}.overlay.good{border-color:#72ef9a}.empty{position:absolute;color:#ccc;text-align:center;padding:40px}.status{border:1px solid #e1e1e6;background:#f6f6f8;border-radius:10px;padding:12px;font-weight:650;margin:12px 0;white-space:pre-wrap}.status.good{color:#126a3d;background:#e9f9ec;border-color:#a8e1bc}.status.bad{color:#9e1212;background:#fff0f0;border-color:#f2c0c0}.status.warn{color:#825316;background:#fff5e5;border-color:#f2d9ae}.btn{font:inherit;font-weight:700;border:0;background:var(--r);color:#fff;border-radius:9px;min-height:48px;padding:10px 16px;width:100%;cursor:pointer;margin-top:8px}.btn.alt{background:#fff;color:#333;border:1px solid #d6d7dc}.btn:disabled{opacity:.5;cursor:not-allowed}.hidden{display:none!important}.line{height:1px;background:var(--line);margin:15px 0}.timer{font-size:12px;color:var(--muted);margin-top:12px}.steps{display:flex;gap:7px;margin:12px 0}.steps i{height:5px;flex:1;background:#e8e8ec;border-radius:8px}.steps i.done{background:#b91c1c}
+</style>
+</head>
+<body><header><b>BG</b><div><strong>BG Garage</strong><small>ตรวจสอบใบหน้าและตำแหน่ง</small></div></header>
+<main class="wrap"><div class="card">
+<h1 id="title">กำลังเตรียมการสแกน</h1><p id="intro" class="muted">กรุณารอสักครู่</p>
+<div id="steps" class="steps hidden"><i></i><i></i><i></i></div>
+<div id="cameraStage" class="stage hidden"><video id="video" autoplay muted playsinline></video><div id="placeholder" class="empty">ยังไม่ได้เปิดกล้อง</div><div id="overlay" class="overlay"></div></div>
+<div id="status" class="status" role="status" aria-live="polite">กำลังตรวจสอบการเชื่อมต่อ</div>
+<button id="start" class="btn hidden">เริ่มสแกน</button>
+<button id="cancel" class="btn alt">ยกเลิก / ปิดหน้าต่าง</button>
+<div class="line"></div><p class="muted" id="privacy">ระบบประมวลผลภาพจากกล้องในเบราว์เซอร์ ส่งเฉพาะตัวเลขลักษณะใบหน้าและผล GPS ให้ระบบหลัก ไม่ส่งหรือเก็บภาพถ่ายจากกล้อง</p>
+</div></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),show=(id,on)=>$(id).classList.toggle('hidden',!on);
+const params=new URLSearchParams(location.hash.slice(1)),nonce=params.get('nonce')||'',mode=params.get('mode')||'',challenge=params.get('challenge')||'',origin=params.get('origin')||'';
+const modelUrl='https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights';
+const libraryUrl='https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js';
+let stream=null,active=false,finished=false,sent=false,timeoutAt=Date.now()+210000,ackTimer=null;
+const setStatus=(text,type='')=>{$('status').textContent=text;$('status').className='status '+type;};
+function validOrigin(s){try{const u=new URL(s);return u.protocol==='https:'&&u.origin===s&&(u.hostname==='script.google.com'||u.hostname==='script.googleusercontent.com'||u.hostname.endsWith('-script.googleusercontent.com'));}catch(e){return false;}}
+function stopCamera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}$('video').srcObject=null;$('overlay').classList.remove('good');}
+window.addEventListener('pagehide',stopCamera);
+function post(data){if(!window.opener||window.opener.closed)throw Error('ไม่พบหน้าระบบหลัก กรุณากลับไปเปิดการสแกนใหม่');window.opener.postMessage({kind:'BG_SCAN_RESULT',nonce,mode,...data},origin);sent=true;active=false;stopCamera();show('start',false);setStatus('ส่งผลแล้ว กำลังรอการตรวจสอบจาก Apps Script…');ackTimer=setTimeout(()=>{setStatus('ยังไม่ได้รับการยืนยัน อย่าถือว่าลงเวลาสำเร็จ กรุณากลับไปตรวจประวัติในระบบหลัก','warn');},25000);}
+window.addEventListener('message',e=>{
+ if(e.origin!==origin||e.source!==window.opener||e.data?.kind!=='BG_SCAN_ACK'||e.data?.nonce!==nonce||!sent)return;
+ clearTimeout(ackTimer);finished=true;setStatus(e.data.message||'ได้รับผลแล้ว',e.data.ok?'good':'bad');$('cancel').textContent='ปิดหน้าต่าง';
+ if(e.data.ok){$('title').textContent='ตรวจสอบสำเร็จ';setTimeout(()=>window.close(),1600);}else $('title').textContent='ไม่ผ่านการตรวจสอบ';
+});
+function cancel(){active=false;stopCamera();if(!sent&&!finished&&validOrigin(origin)&&window.opener)try{window.opener.postMessage({kind:'BG_SCAN_RESULT',nonce,mode,error:'ยกเลิกการสแกน'},origin);}catch(e){}window.close();setStatus('ปิดหน้านี้แล้วกลับสู่ระบบหลัก');}
+$('cancel').onclick=cancel;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function assertActive(){if(!active||Date.now()>timeoutAt)throw Error('หมดเวลาสแกน กรุณาปิดแล้วเริ่มสแกนใหม่จากระบบหลัก');}
+function progress(n){$('steps').querySelectorAll('i').forEach((e,i)=>e.classList.toggle('done',i<n));}
+async function loadLibrary(){
+ if(window.faceapi)return;
+ setStatus('กำลังโหลดระบบตรวจสอบใบหน้า…');
+ await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=libraryUrl;s.onload=resolve;s.onerror=()=>reject(Error('โหลดไลบรารีตรวจสอบใบหน้าไม่สำเร็จ ตรวจสอบอินเทอร์เน็ต'));document.head.appendChild(s);});
+ await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(modelUrl),faceapi.nets.faceLandmark68Net.loadFromUri(modelUrl),faceapi.nets.faceRecognitionNet.loadFromUri(modelUrl)]);
+}
+async function openCamera(){
+ if(!navigator.mediaDevices?.getUserMedia)throw Error('เบราว์เซอร์ไม่รองรับกล้องในหน้านี้ กรุณาใช้ Chrome หรือ Safari บน HTTPS');
+ setStatus('กำลังขออนุญาตใช้กล้อง…');
+ const opened=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:640},height:{ideal:480}}});
+ if(!active){opened.getTracks().forEach(t=>t.stop());throw Error('ยกเลิกแล้ว');}
+ stream=opened;$('video').srcObject=stream;await $('video').play();
+ show('placeholder',false);
+}
+function getLocation(){
+ return new Promise((resolve,reject)=>{
+  if(!navigator.geolocation){reject(Error('เบราว์เซอร์ไม่รองรับ GPS'));return;}
+  navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,timestamp:p.timestamp}),e=>reject(Error(e.code===1?'ไม่ได้รับอนุญาตให้เข้าถึงตำแหน่ง กรุณาอนุญาต GPS ในเบราว์เซอร์':e.code===2?'ไม่สามารถหาตำแหน่ง GPS ได้':'หมดเวลารอ GPS กรุณาลองใหม่ในพื้นที่โล่ง')),{enableHighAccuracy:true,maximumAge:0,timeout:25000});
+ });
+}
+function options(){return new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:0.55});}
+async function face(withDescriptor){
+ assertActive();
+ const task=faceapi.detectAllFaces($('video'),options()).withFaceLandmarks();
+ const list=withDescriptor?await task.withFaceDescriptors():await task;
+ assertActive();
+ if(list.length!==1){$('overlay').classList.remove('good');return {error:list.length===0?'ไม่พบใบหน้า หันหน้าเข้ากล้องในที่สว่าง':'พบหลายใบหน้า กรุณาอยู่หน้ากล้องคนเดียว'};}
+ const x=list[0],box=x.detection.box,w=$('video').videoWidth,h=$('video').videoHeight;
+ if(box.width<Math.max(85,w*0.20)||box.height<Math.max(85,h*0.20)||x.detection.score<0.60){$('overlay').classList.remove('good');return {error:'กรุณาขยับเข้าใกล้กล้องและให้แสงสว่างเพียงพอ'};}
+ $('overlay').classList.add('good');return {face:x};
+}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function eyeRatio(p){return (dist(p[1],p[5])+dist(p[2],p[4]))/(2*Math.max(1,dist(p[0],p[3])));}
+function midpoint(a){return a.reduce((s,p)=>({x:s.x+p.x/a.length,y:s.y+p.y/a.length}),{x:0,y:0});}
+function metrics(l){const left=l.getLeftEye(),right=l.getRightEye(),a=midpoint(left),b=midpoint(right),nose=l.getNose()[3];return {eye:(eyeRatio(left)+eyeRatio(right))/2,yaw:(nose.x-(a.x+b.x)/2)/Math.max(1,dist(a,b))};}
+async function movement(){
+ // Lightweight motion challenge: not proof against replay, masks, virtual cameras or deepfakes.
+ const until=Math.min(timeoutAt,Date.now()+45000);let baseline=[],base=null,changed=false;
+ while(Date.now()<until){assertActive();const r=await face(false);if(r.error){setStatus(r.error,'warn');baseline=[];base=null;changed=false;await sleep(180);continue;}
+  const m=metrics(r.face.landmarks);
+  if(!base){setStatus('มองตรงเข้ากล้อง ลืมตาตามปกติ และอยู่นิ่งสักครู่');baseline.push(m);if(baseline.length>=5){base={eye:baseline.reduce((s,x)=>s+x.eye,0)/baseline.length,yaw:baseline.reduce((s,x)=>s+x.yaw,0)/baseline.length};if(base.eye<0.14){base=null;baseline=[];}}}
+  else if(challenge==='blink'){
+   setStatus(changed?'ลืมตาและมองตรงอีกครั้ง':'หลับตาช้า ๆ แล้วลืมตา');
+   if(m.eye<base.eye*0.65)changed=true;
+   if(changed&&m.eye>base.eye*0.85)return true;
+  }else{
+   setStatus(changed?'หันกลับมามองตรง':'หันหน้าไปด้านใดด้านหนึ่งเล็กน้อย');
+   if(Math.abs(m.yaw-base.yaw)>0.16)changed=true;
+   if(changed&&Math.abs(m.yaw-base.yaw)<0.08)return true;
+  }
+  await sleep(130);
+ }
+ throw Error('ไม่ผ่านการตรวจสอบการเคลื่อนไหว กรุณาเริ่มใหม่');
+}
+async function samples(n){
+ const out=[];const until=Math.min(timeoutAt,Date.now()+35000);
+ while(out.length<n&&Date.now()<until){assertActive();setStatus('มองตรงเข้ากล้อง กำลังอ่านใบหน้า '+(out.length+1)+' / '+n);
+  const a=await face(true);if(a.error){setStatus(a.error,'warn');await sleep(250);continue;}
+  out.push(Array.from(a.face.descriptor));if(out.length<n)await sleep(850);
+ }
+ if(out.length!==n)throw Error('เก็บข้อมูลใบหน้าไม่ครบ กรุณาลองใหม่');return out;
+}
+async function start(){
+ if(active||sent)return;active=true;$('start').disabled=true;show('start',false);
+ try{
+  if(mode==='location'){
+   setStatus('กำลังขอพิกัด GPS กรุณาอนุญาตตำแหน่ง');const location=await getLocation();assertActive();post({location});return;
+  }
+  show('steps',true);show('cameraStage',true);
+  // Camera permission requested directly from the start button; model loading runs concurrently.
+  await Promise.all([openCamera(),loadLibrary()]);assertActive();progress(1);
+  await movement();progress(2);
+  const descriptors=await samples(mode==='enroll'?3:1);progress(3);
+  stopCamera();
+  if(mode==='punch'){setStatus('กำลังตรวจตำแหน่ง GPS…');const location=await getLocation();assertActive();post({challenge,motionPassed:true,samples:descriptors,location});}
+  else post({challenge,motionPassed:true,samples:descriptors});
+ }catch(error){
+  active=false;stopCamera();
+  if(error.name==='NotAllowedError')setStatus('ไม่ได้รับอนุญาตให้ใช้กล้อง ตรวจสอบสิทธิ์กล้องในเบราว์เซอร์ แล้วกลับไปลองใหม่','bad');
+  else if(error.name==='NotFoundError')setStatus('ไม่พบกล้องในอุปกรณ์','bad');
+  else setStatus(error.message||'ไม่สามารถสแกนได้','bad');
+  $('cancel').textContent='ปิดหน้าต่าง แล้วลองใหม่จากระบบหลัก';
+ }
+}
+$('start').onclick=start;
+if(!validOrigin(origin)||!window.opener||!(/^[a-f0-9]{64}$/i.test(nonce))||!['punch','enroll','location'].includes(mode)||(mode!=='location'&&!['blink','turn'].includes(challenge))){
+ setStatus('โปรดเปิดหน้านี้ด้วยปุ่มสแกนจาก Web App ของ BG Garage เท่านั้น','bad');$('title').textContent='ไม่มีคำขอจากระบบหลัก';
+}else{
+ $('title').textContent=mode==='location'?'รับพิกัดตำแหน่ง':mode==='enroll'?'ลงทะเบียนใบหน้า':'ยืนยันตัวตนเพื่อลงเวลา';
+ $('intro').textContent=mode==='location'?'ใช้ตำแหน่งปัจจุบันเป็นจุดกึ่งกลางของโซน GPS':mode==='enroll'?'ถอดหมวก/แว่นที่บังใบหน้า อยู่ในที่สว่าง และให้ผู้ดูแลตรวจสอบตัวตน':'อยู่หน้ากล้องคนเดียวและทำตามคำแนะนำ';
+ setStatus('กดเริ่มเพื่ออนุญาต'+(mode==='location'?'ตำแหน่ง GPS':mode==='enroll'?'กล้อง':'กล้องและตำแหน่ง GPS'));
+ if(mode==='location')$('privacy').textContent='ระบบขอพิกัดครั้งเดียว ไม่เปิดกล้องและไม่ติดตามตำแหน่งเบื้องหลัง';
+ show('start',true);
+}
+</script></body></html>
